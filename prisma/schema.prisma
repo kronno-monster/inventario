@@ -1,0 +1,97 @@
+// Esquema de base de datos - Inventario de Activos
+// Nota: SQLite no soporta enums nativos de Prisma, por lo que los valores
+// enumerados se modelan como String y se validan con Zod en el servidor.
+// Valores aceptados:
+//   Role          : ADMIN | TECH | VIEWER
+//   AssetStatus   : DISPONIBLE | ASIGNADO | REPARACION | BAJA
+//   AssetCategory : EQUIPO | DIADEMA | PERIFERICO | PROVEEDOR | OTRO
+//   CampaignStatus: ACTIVA | CERRADA
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  nombre       String
+  email        String   @unique
+  area         String   @default("")
+  activo       Boolean  @default(true)
+  passwordHash String
+  role         String   @default("VIEWER") // Role
+  createdAt    DateTime @default(now())
+
+  asignacionesRecibidas Assignment[] @relation("Asignatario")
+  entregas              Assignment[] @relation("Entregador")
+
+  @@map("users")
+}
+
+model Campaign {
+  id          String          @id @default(cuid())
+  nombre      String          @unique
+  cliente     String          @default("")
+  estado      String          @default("ACTIVA") // CampaignStatus
+  fechaInicio DateTime?
+  fechaFin    DateTime?
+  createdAt   DateTime        @default(now())
+  asignaciones Assignment[]
+
+  @@map("campaigns")
+}
+
+model Vendor {
+  id        String   @id @default(cuid())
+  nombre    String   @unique
+  contacto  String   @default("")
+  telefono  String   @default("")
+  notas     String   @default("")
+  activos   Asset[]
+
+  @@map("vendors")
+}
+
+model Asset {
+  id            String         @id @default(cuid())
+  hostname      String         @unique
+  serial        String         @unique
+  categoria     String        @default("OTRO") // AssetCategory
+  marca         String         @default("")
+  modelo        String         @default("")
+  estado        String         @default("DISPONIBLE") // AssetStatus
+  vendorId      String?
+  vendor        Vendor?        @relation(fields: [vendorId], references: [id])
+  fechaCompra   DateTime?
+  garantiaHasta DateTime?
+  notas         String         @default("")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  asignaciones  Assignment[]
+
+  @@map("assets")
+}
+
+model Assignment {
+  id               String    @id @default(cuid())
+  assetId          String
+  asset            Asset     @relation(fields: [assetId], references: [id])
+  userId           String
+  user             User      @relation("Asignatario", fields: [userId], references: [id])
+  campaignId       String?
+  campaign         Campaign? @relation(fields: [campaignId], references: [id])
+  hostnameEntrega  String
+  entregadoPorId   String?
+  entregadoPor     User?     @relation("Entregador", fields: [entregadoPorId], references: [id])
+  fechaEntrega     DateTime  @default(now())
+  fechaDevolucion  DateTime? // NULL = asignacion vigente
+  observaciones    String    @default("")
+  createdAt         DateTime @default(now())
+
+  @@index([assetId, fechaDevolucion])
+  @@map("assignments")
+}
